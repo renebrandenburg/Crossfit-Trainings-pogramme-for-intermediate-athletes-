@@ -795,6 +795,7 @@ export interface ProgramV2 {
 }
 
 export interface GenerationRequest {
+  personalCoach?: boolean;
   programmeType: string;
   programmeVersion: string;
   generationSeed?: string;
@@ -828,6 +829,7 @@ export interface MovementRestrictions {
 }
 
 export interface GenerateProgramInput {
+  personalCoach?: boolean;
   programId: string;
   ownerId: string | null;
   generatedAt: string;
