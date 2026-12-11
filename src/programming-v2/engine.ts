@@ -1,3 +1,4 @@
+import { COACH_MAX_MINUTES, coachSessionMinutes } from "./personal-coach";
 import { getMovement, movementAllowed } from "./catalog";
 import {
   calculateExerciseDurationMinutes,
@@ -1930,6 +1931,7 @@ function buildGenerationRequest(
   profile: ProgrammeProfile,
 ): GenerationRequest {
   return {
+    ...(input.personalCoach ? { personalCoach: true } : {}),
     programmeType: template.id,
     programmeVersion: template.templateVersion,
     generationSeed: input.seed ?? template.templateVersion,
@@ -2178,6 +2180,11 @@ function createSession(
     createdAt: input.generatedAt,
     updatedAt: input.generatedAt,
   };
+  if (input.personalCoach) {
+    const estimated = recalculateSession(base);
+    const reserve = coachSessionMinutes(estimated) - estimated.estimatedDurationMinutes;
+    return adjustSessionToDuration(estimated, COACH_MAX_MINUTES - reserve);
+  }
   return adjustSessionToDuration(
     base,
     programmeType === "strict_strength_8w" ? 60 : 65,
@@ -2251,6 +2258,9 @@ export function generateMixedStrengthBlock(
   });
   const profile = createProgrammeProfile(input, template.blockType);
   const sessionCount = input.sessionCount ?? 2;
+  if (input.personalCoach && (sessionCount !== 2 || template.durationWeeks !== 6)) {
+    throw new Error("PERSONAL_COACH_REQUIRES_TWO_SESSIONS_AND_SIX_WEEKS");
+  }
   if (!template.supportedFrequencies.includes(sessionCount)) {
     throw new Error(
       `UNSUPPORTED_TEMPLATE_FREQUENCY:${template.id}:${sessionCount}`,
