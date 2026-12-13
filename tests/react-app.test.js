@@ -4924,3 +4924,37 @@ test("Signed-in recovery loads missing V2 programmes from saved graph snapshots"
     mounted.cleanup();
   }
 });
+
+test("Builder generates an opt-in two-day personal coach programme", async () => {
+  const mounted = mountApp();
+  try {
+    openMoreTool(mounted, "Build programme");
+    mounted.fireEvent.change(mounted.ui.getByLabelText("Training template"), {
+      target: { value: "general_crossfit_6w" },
+    });
+    mounted.fireEvent.click(
+      mounted.ui.getByLabelText("Personal coach: 2 days, up to 60 minutes"),
+    );
+    mounted.fireEvent.click(
+      mounted.ui.getByRole("button", { name: "Generate six-week V2 block" }),
+    );
+    await mounted.waitFor(() => {
+      const state = mounted.readState();
+      const programme = state.v2Programs.find(
+        (item) => item.id === state.activeV2ProgramId,
+      );
+      assert.equal(programme?.generationRequest?.personalCoach, true);
+      assert.ok(
+        programme.trainingBlocks[0].trainingWeeks.every(
+          (week) => week.sessions.length === 2,
+        ),
+      );
+    });
+    assert.match(
+      mounted.ui.getAllByTestId("v2-session-card")[0].textContent,
+      /min including cooldown/,
+    );
+  } finally {
+    mounted.cleanup();
+  }
+});

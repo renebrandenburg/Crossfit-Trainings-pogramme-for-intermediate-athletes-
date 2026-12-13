@@ -1,4 +1,4 @@
-import { COACH_MAX_MINUTES, coachSessionMinutes } from "./personal-coach";
+import { COACH_MAX_MINUTES, coachSessionFits } from "./personal-coach";
 import { getMovement, movementAllowed } from "./catalog";
 import {
   calculateExerciseDurationMinutes,
@@ -1729,15 +1729,17 @@ function recalculateSession(session: TrainingSession): TrainingSession {
 function adjustSessionToDuration(
   session: TrainingSession,
   maximumMinutes = 65,
+  fits = (candidate: TrainingSession) =>
+    candidate.estimatedDurationMinutes <= maximumMinutes,
 ): TrainingSession {
   let next = recalculateSession(session);
-  if (next.estimatedDurationMinutes <= maximumMinutes) return next;
+  if (fits(next)) return next;
 
   next = recalculateSession({
     ...next,
     exercises: next.exercises.filter((item) => item.section !== "accessory"),
   });
-  if (next.estimatedDurationMinutes <= maximumMinutes) return next;
+  if (fits(next)) return next;
 
   next = recalculateSession({
     ...next,
@@ -1749,7 +1751,7 @@ function adjustSessionToDuration(
   });
   if (maximumMinutes < 65) {
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      if (next.estimatedDurationMinutes <= maximumMinutes) break;
+      if (fits(next)) break;
       next = recalculateSession({
         ...next,
         exercises: next.exercises.map((exercise) =>
@@ -2181,9 +2183,37 @@ function createSession(
     updatedAt: input.generatedAt,
   };
   if (input.personalCoach) {
-    const estimated = recalculateSession(base);
-    const reserve = coachSessionMinutes(estimated) - estimated.estimatedDurationMinutes;
-    return adjustSessionToDuration(estimated, COACH_MAX_MINUTES - reserve);
+    // A longer controlled effort only takes the slot when it fits without
+    // displacing strength work or shortening rest. Recovery weeks stay short.
+    if (
+      week.weekNumber === 1 &&
+      sessionNumber === 1 &&
+      conditioning.format === "amrap"
+    ) {
+      const longer = calibrateConditioningPrescription(
+        {
+          ...conditioning,
+          durationMinutes: 20,
+          estimatedDurationMinutes: 20,
+          intendedStimulus: "Hold a steady, repeatable pace for 20 minutes.",
+          targetRpe: 7,
+        },
+        { level: input.athleteLevel },
+      );
+      const candidate = recalculateSession({
+        ...base,
+        conditioning: longer,
+        expectedFatigue: expectedFatigue(
+          sessionStress(week, sessionNumber, longer.estimatedDurationMinutes),
+        ),
+      });
+      if (
+        longer.stimulusValidation?.valid !== false &&
+        coachSessionFits(candidate)
+      )
+        return candidate;
+    }
+    return adjustSessionToDuration(base, COACH_MAX_MINUTES, coachSessionFits);
   }
   return adjustSessionToDuration(
     base,
@@ -2258,7 +2288,10 @@ export function generateMixedStrengthBlock(
   });
   const profile = createProgrammeProfile(input, template.blockType);
   const sessionCount = input.sessionCount ?? 2;
-  if (input.personalCoach && (sessionCount !== 2 || template.durationWeeks !== 6)) {
+  if (
+    input.personalCoach &&
+    (sessionCount !== 2 || template.durationWeeks !== 6)
+  ) {
     throw new Error("PERSONAL_COACH_REQUIRES_TWO_SESSIONS_AND_SIX_WEEKS");
   }
   if (!template.supportedFrequencies.includes(sessionCount)) {

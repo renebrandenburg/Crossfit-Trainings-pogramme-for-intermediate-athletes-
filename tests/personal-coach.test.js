@@ -6,6 +6,8 @@ const {
   timeDomainCoverage,
   conditioningClockMinutes,
   coachSessionMinutes,
+  coachSessionSeconds,
+  coachSessionFits,
 } = require("../build/programming-v2.cjs");
 
 test("coach domains have non-overlapping boundaries", () => {
@@ -66,7 +68,11 @@ test("coverage counts measured unique completions in the prior 28 days", () => {
         { ...recent, id: "box", activeSeconds: 2400 },
         { ...recent, id: "unknown", activeSeconds: null },
         { id: "old", completedAt: "2026-11-12T12:00:00Z", activeSeconds: 900 },
-        { id: "future", completedAt: "2026-12-11T12:00:00Z", activeSeconds: 900 },
+        {
+          id: "future",
+          completedAt: "2026-12-11T12:00:00Z",
+          activeSeconds: 900,
+        },
       ],
       asOf,
     ),
@@ -94,4 +100,26 @@ test("coach budget includes cooldown, full cap and equipment transitions", () =>
     }),
     61,
   );
+});
+
+test("the raw clock accepts 3,600 seconds and rejects 3,601", () => {
+  const boundary = {
+    exercises: [],
+    warmup: { durationMinutes: 10 },
+    equipmentTransitions: [{ estimatedMinutes: 5 }],
+    conditioning: {
+      format: "for_time",
+      estimatedDurationMinutes: 30,
+      timeCapMinutes: 40,
+    },
+    estimatedDurationMinutes: 45,
+  };
+  assert.equal(coachSessionSeconds(boundary), 3600);
+  assert.equal(coachSessionFits(boundary), true);
+  const overrun = {
+    ...boundary,
+    equipmentTransitions: [{ estimatedMinutes: 5 + 1 / 60 }],
+  };
+  assert.equal(coachSessionSeconds(overrun), 3601);
+  assert.equal(coachSessionFits(overrun), false);
 });

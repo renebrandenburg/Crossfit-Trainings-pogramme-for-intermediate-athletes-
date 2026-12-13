@@ -1,7 +1,8 @@
-import { calculateSessionDuration } from "./duration";
+import { calculateSessionDurationSeconds } from "./duration";
 import type { ConditioningPrescription, TrainingSession } from "./types";
 
 export const COACH_MAX_MINUTES = 60;
+export const COACH_MAX_SECONDS = COACH_MAX_MINUTES * 60;
 export const COACH_COOLDOWN_MINUTES = 5;
 export const COACH_WINDOW_DAYS = 28;
 export const TIME_DOMAINS = [
@@ -106,11 +107,10 @@ export function conditioningClockMinutes(
   );
 }
 
-// A conservative independent budget. Existing session estimates remain readable.
-// The five-minute reserve must eventually become a visible cooldown section.
-export function coachSessionMinutes(session: TrainingSession): number {
+// Do not use the rounded display estimate for a hard limit.
+export function coachSessionSeconds(session: TrainingSession): number {
   const conditioning = session.conditioning;
-  const estimated = calculateSessionDuration({
+  return calculateSessionDurationSeconds({
     exercises: session.exercises,
     conditioning: conditioning
       ? {
@@ -122,13 +122,13 @@ export function coachSessionMinutes(session: TrainingSession): number {
     warmupMinutes: session.warmup.durationMinutes,
     cooldownMinutes: COACH_COOLDOWN_MINUTES,
   });
-  return Math.max(
-    estimated.totalMinutes,
-    Math.ceil(
-      session.estimatedDurationMinutes +
-        COACH_COOLDOWN_MINUTES +
-        conditioningClockMinutes(conditioning) -
-        (conditioning?.estimatedDurationMinutes ?? 0),
-    ),
-  );
+}
+
+export function coachSessionMinutes(session: TrainingSession): number {
+  return Math.ceil(coachSessionSeconds(session) / 60);
+}
+
+export function coachSessionFits(session: TrainingSession): boolean {
+  const seconds = coachSessionSeconds(session);
+  return Number.isFinite(seconds) && seconds <= COACH_MAX_SECONDS;
 }
