@@ -29,8 +29,8 @@ function exerciseSetWorkSeconds(exercise: ExercisePrescription): number {
 }
 
 function strengthBreakdown(exercises: ExercisePrescription[]): {
-  workMinutes: number;
-  restMinutes: number;
+  workSeconds: number;
+  restSeconds: number;
 } {
   let workSeconds = 0;
   let restSeconds = 0;
@@ -58,23 +58,44 @@ function strengthBreakdown(exercises: ExercisePrescription[]): {
     restSeconds += Math.max(0, grouped.sets - 1) * grouped.restSeconds;
   }
 
-  return {
-    workMinutes: roundTenth(workSeconds / 60),
-    restMinutes: roundTenth(restSeconds / 60),
-  };
+  return { workSeconds, restSeconds };
 }
 
 export function calculateExerciseDurationMinutes(
   exercise: ExercisePrescription,
 ): number {
   const breakdown = strengthBreakdown([exercise]);
-  return Math.ceil(breakdown.workMinutes + breakdown.restMinutes);
+  return Math.ceil(
+    roundTenth(breakdown.workSeconds / 60) +
+      roundTenth(breakdown.restSeconds / 60),
+  );
+}
+
+// Compare the unrounded clock to a hard limit; round only for display.
+export function calculateSessionDurationSeconds(
+  input: DurationEstimateInput,
+): number {
+  const { workSeconds, restSeconds } = strengthBreakdown(input.exercises);
+  return (
+    workSeconds +
+    restSeconds +
+    (input.warmupMinutes +
+      (input.conditioning?.estimatedDurationMinutes ?? 0) +
+      input.equipmentTransitions.reduce(
+        (total, transition) => total + transition.estimatedMinutes,
+        0,
+      ) +
+      input.cooldownMinutes) *
+      60
+  );
 }
 
 export function calculateSessionDuration(
   input: DurationEstimateInput,
 ): DurationEstimate {
-  const strength = strengthBreakdown(input.exercises);
+  const { workSeconds, restSeconds } = strengthBreakdown(input.exercises);
+  const workMinutes = roundTenth(workSeconds / 60);
+  const restMinutes = roundTenth(restSeconds / 60);
   const transitionMinutes = roundTenth(
     input.equipmentTransitions.reduce(
       (total, transition) => total + transition.estimatedMinutes,
@@ -86,8 +107,8 @@ export function calculateSessionDuration(
   );
   const totalMinutes = Math.ceil(
     input.warmupMinutes +
-      strength.workMinutes +
-      strength.restMinutes +
+      workMinutes +
+      restMinutes +
       conditioningMinutes +
       transitionMinutes +
       input.cooldownMinutes,
@@ -95,8 +116,8 @@ export function calculateSessionDuration(
   return {
     totalMinutes,
     warmupMinutes: roundTenth(input.warmupMinutes),
-    workMinutes: strength.workMinutes,
-    restMinutes: strength.restMinutes,
+    workMinutes,
+    restMinutes,
     conditioningMinutes,
     transitionMinutes,
     cooldownMinutes: roundTenth(input.cooldownMinutes),

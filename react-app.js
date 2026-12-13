@@ -2077,6 +2077,7 @@
           programId,
           ownerId: remoteUser ? String(remoteUser.id || "") : null,
           generatedAt: now,
+          personalCoach: settings.personalCoach === true,
           blockType: preferences.blockType,
           goal: preferences.goal,
           sessionCount: preferences.frequency,
@@ -4861,6 +4862,9 @@
           ? isV2
             ? h(V2SessionCard, {
                 session: recommendedSession.v2Session,
+                personalCoach:
+                  selectActiveV2Program(appState)?.generationRequest
+                    ?.personalCoach,
                 canUpdateTestWeek: v2Api.canUpdateMixedTestWeek(
                   selectActiveV2Program(appState),
                 ),
@@ -5946,6 +5950,9 @@
                 session?.engineVersion === "v2"
                   ? h(V2SessionCard, {
                       session: session.v2Session,
+                      personalCoach:
+                        selectActiveV2Program(appState)?.generationRequest
+                          ?.personalCoach,
                       canUpdateTestWeek: v2Api.canUpdateMixedTestWeek(
                         selectActiveV2Program(appState),
                       ),
@@ -7994,6 +8001,10 @@
       (template) => template.id === draftTemplateId,
     );
     const strictStrengthSelected = draftTemplateId === "strict_strength_8w";
+    const [coachSelected, setCoachSelected] = ReactRuntime.useState(false);
+    const coachAvailable = draftTemplateId === "general_crossfit_6w";
+    const personalCoach = coachAvailable && coachSelected;
+    const twoDayMode = strictStrengthSelected || personalCoach;
     return h(
       "details",
       {
@@ -8010,17 +8021,20 @@
             const data = new FormData(event.currentTarget);
             const preferredDays = data.getAll("v2PreferredDay").map(String);
             onGenerate({
+              personalCoach,
               preferences: {
                 preferredDays: strictStrengthSelected
                   ? preferredDays.slice(0, 2)
                   : preferredDays,
-                frequency: strictStrengthSelected
+                frequency: twoDayMode
                   ? 2
                   : Number(data.get("v2Frequency") || 2),
                 goal: strictStrengthSelected
                   ? "strength"
-                  : String(data.get("v2Goal") || "mixed"),
-                blockType: strictStrengthSelected
+                  : personalCoach
+                    ? "general_crossfit"
+                    : String(data.get("v2Goal") || "mixed"),
+                blockType: twoDayMode
                   ? "mixed_strength"
                   : String(data.get("v2BlockType") || "mixed_strength"),
                 templateId: draftTemplateId,
@@ -8061,7 +8075,7 @@
           h(
             "legend",
             null,
-            `Preferred app days — select ${strictStrengthSelected ? 2 : normalizedPreferences.frequency}`,
+            `Preferred app days — select ${twoDayMode ? 2 : normalizedPreferences.frequency}`,
           ),
           DAY_OF_WEEK_OPTIONS.map((day) =>
             h(
@@ -8085,12 +8099,12 @@
           h(
             "select",
             {
-              key: strictStrengthSelected ? "strict" : "configurable",
+              key: twoDayMode ? "two-day" : "configurable",
               name: "v2Frequency",
               defaultValue: String(
-                strictStrengthSelected ? 2 : normalizedPreferences.frequency,
+                twoDayMode ? 2 : normalizedPreferences.frequency,
               ),
-              disabled: strictStrengthSelected,
+              disabled: twoDayMode,
             },
             h("option", { value: "2" }, "2 sessions"),
             h("option", { value: "3" }, "3 sessions"),
@@ -8199,6 +8213,19 @@
             ),
           ),
         ),
+        coachAvailable
+          ? h(
+              "label",
+              { className: "check-row" },
+              h("input", {
+                type: "checkbox",
+                checked: personalCoach,
+                onChange: (event) =>
+                  setCoachSelected(event.currentTarget.checked),
+              }),
+              "Personal coach: 2 days, up to 60 minutes",
+            )
+          : null,
         selectedTemplate
           ? h(
               "div",
@@ -8843,6 +8870,7 @@
 
   function V2SessionCard({
     session,
+    personalCoach = false,
     canUpdateTestWeek = false,
     onRegenerate,
     onComplete,
@@ -8877,7 +8905,13 @@
           h("p", { className: "eyebrow" }, rendered.heading),
           h("h4", null, rendered.objective),
         ),
-        h("span", { className: "session-tag" }, rendered.estimatedTime),
+        h(
+          "span",
+          { className: "session-tag" },
+          personalCoach
+            ? `${v2Api.coachSessionMinutes(session)} min including cooldown`
+            : rendered.estimatedTime,
+        ),
       ),
       rendered.provisional
         ? h(
@@ -8911,6 +8945,9 @@
           ),
         ),
       ),
+      personalCoach
+        ? h("p", null, "Cooldown: 5 min of easy movement and recovery.")
+        : null,
       session.status === "planned"
         ? session.sessionType === "max_test"
           ? v2Api.sessionMaxTests(session).map((test) =>
@@ -9203,6 +9240,7 @@
               h(V2SessionCard, {
                 key: session.id,
                 session,
+                personalCoach: program.generationRequest?.personalCoach,
                 canUpdateTestWeek: v2Api.canUpdateMixedTestWeek(program),
                 onRegenerate,
                 onComplete,

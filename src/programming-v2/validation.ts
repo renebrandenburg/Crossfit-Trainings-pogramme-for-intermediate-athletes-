@@ -1,3 +1,4 @@
+import { coachSessionFits } from "./personal-coach";
 import { getMovement } from "./catalog";
 import type {
   ConditioningPrescription,
@@ -1551,6 +1552,61 @@ export function validateProgram(
         "Fallback and mock programmes cannot be treated as production V2 programmes.",
       ),
     );
+  }
+  if (program.generationRequest?.personalCoach === true) {
+    if (
+      program.generationRequest.sessionsPerWeek !== 2 ||
+      program.generationRequest.cycleLengthWeeks !== 6
+    ) {
+      issues.push(
+        issue(
+          "COACH_FREQUENCY",
+          "error",
+          "program.generationRequest",
+          "Personal coaching requires two sessions per week and a six-week block.",
+        ),
+      );
+    }
+    for (const [blockIndex, block] of program.trainingBlocks.entries()) {
+      for (const [weekIndex, week] of block.trainingWeeks.entries()) {
+        const path = `program.trainingBlocks.${blockIndex}.trainingWeeks.${weekIndex}`;
+        if (week.sessions.length !== 2) {
+          issues.push(
+            issue(
+              "COACH_FREQUENCY",
+              "error",
+              path,
+              "Personal coaching requires exactly two sessions per week.",
+            ),
+          );
+        }
+        for (const [sessionIndex, session] of week.sessions.entries()) {
+          if (
+            session.maxTestPrescription ||
+            session.additionalMaxTestPrescriptions?.length
+          ) {
+            issues.push(
+              issue(
+                "COACH_MAX_TEST_UNSUPPORTED",
+                "error",
+                `${path}.sessions.${sessionIndex}`,
+                "Max-test sessions are not supported in two-day coaching blocks.",
+              ),
+            );
+          }
+          if (!coachSessionFits(session)) {
+            issues.push(
+              issue(
+                "COACH_DURATION_LIMIT",
+                "error",
+                `${path}.sessions.${sessionIndex}`,
+                "Full coaching session budget must not exceed 60 minutes.",
+              ),
+            );
+          }
+        }
+      }
+    }
   }
   const programmeIds = new Set<string>();
   const weekIds = new Set<string>();

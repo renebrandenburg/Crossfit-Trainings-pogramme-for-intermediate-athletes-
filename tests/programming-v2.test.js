@@ -1978,3 +1978,68 @@ test("interval validation includes equipment transition time", () => {
     ),
   );
 });
+
+test("the two-day coach generates a complete capped block with varied conditioning", () => {
+  for (const seed of ["rene-coach", "second-coach-seed", "test-seed"]) {
+    const input = generationInput({
+      seed,
+      goal: "general_crossfit",
+      templateId: "general_crossfit_6w",
+      sessionCount: 2,
+      personalCoach: true,
+      maxes: {
+        front_squat: 125,
+        back_squat: 145,
+        deadlift: 190,
+        snatch: 75,
+        clean_and_jerk: 100,
+        strict_press: 62.5,
+      },
+    });
+    const program = v2.generateV2Program(input);
+    assert.deepEqual(program.generationRequest.known1RMs, input.maxes);
+    const weeks = program.trainingBlocks[0].trainingWeeks;
+    assert.equal(weeks.length, 6);
+    assert.ok(weeks.every((week) => week.sessions.length === 2));
+    const planned = sessions(program);
+    assert.ok(planned.every(v2.coachSessionFits));
+    const domains = planned.map((session) =>
+      v2.plannedTimeDomain(session.conditioning),
+    );
+    for (const domain of ["sprint", "short", "medium", "long"]) {
+      assert.ok(domains.includes(domain), `Missing ${domain} for ${seed}`);
+    }
+
+    const before = structuredClone(program);
+    const original = planned[0];
+    const regenerated = v2.regenerateSessionSection({
+      program,
+      sessionId: original.id,
+      scope: "conditioning",
+      seed: "different-modality",
+    });
+    assert.ok(regenerated.validation.valid);
+    const next = v2.findSession(regenerated.program, original.id);
+    assert.ok(v2.coachSessionFits(next));
+    assert.deepEqual(next.exercises, original.exercises);
+    assert.deepEqual(next.trackAssignments, original.trackAssignments);
+    assert.deepEqual(program, before);
+  }
+});
+
+test("coach mode rejects legacy test-week templates without changing them", () => {
+  const options = { templateId: "mixed_strength_8w_testing", goal: "mixed" };
+  assert.throws(
+    () => generate({ ...options, personalCoach: true }),
+    /PERSONAL_COACH_REQUIRES_TWO_SESSIONS_AND_SIX_WEEKS/,
+  );
+  const legacy = generate(options);
+  const reopened = JSON.parse(JSON.stringify(legacy));
+  assert.equal(v2.validateProgram(reopened).valid, true);
+  assert.ok(
+    sessions(reopened).some(
+      (session) =>
+        session.weekNumber === 8 && session.estimatedDurationMinutes === 65,
+    ),
+  );
+});
